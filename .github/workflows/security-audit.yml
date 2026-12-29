@@ -1,0 +1,41 @@
+name: Security and dependency audit
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 8 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Scan full Git history for exposed credentials
+        uses: gacts/gitleaks@v1
+  python-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -r requirements.txt pip-audit pip-licenses
+      - name: Audit Python dependencies
+        run: pip-audit -r requirements.txt --format=json --output=pip-audit.json || true
+      - name: Export Python dependency licenses
+        run: pip-licenses --format=json --output-file=python-licenses.json || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: python-security-and-license-reports
+          path: |
+            pip-audit.json
+            python-licenses.json
+          if-no-files-found: warn
